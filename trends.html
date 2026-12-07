@@ -31,7 +31,7 @@
 
   <section id="view-trends">
     <p class="section-label">Trends</p>
-    <p class="trend-note">Live readings collected across your visits — hover a chart for a reading.</p>
+    <p class="trend-note">Live readings collected across your visits — <b>hover a chart for a reading</b>.</p>
     <div class="trends" id="trends"></div>
 
     <div class="import-card">
@@ -165,7 +165,7 @@
   }
 
   /* ---- Trends rendering ---- */
-  const TW = 300, TH = 84; // trend chart viewBox size
+  const TW = 300, TH = 68; // trend chart viewBox size
 
   function renderTrends(){
     $('trends').innerHTML = trendCfg.map(c => {
@@ -173,7 +173,7 @@
       const last = pts[pts.length - 1];
       const valTxt = last ? last.v.toFixed(c.decimals) : '—';
       return `
-      <div class="trend-card" style="--c:${c.color}">
+      <div class="trend-card">
         <div class="trend-head">
           <p>${c.label}</p>
           <div class="trend-now">${valTxt}<small>${c.unit}</small></div>

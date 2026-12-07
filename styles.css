@@ -55,13 +55,17 @@ header{padding:26px 4px 18px;display:flex;align-items:center;justify-content:spa
 .brand{display:flex;align-items:center;gap:10px}
 .brand-mark{width:40px;height:40px;display:grid;place-items:center}
 .brand-mark img{width:100%;height:100%;object-fit:contain;display:block}
-.brand h1{font-family:'Space Grotesk';font-size:19px;font-weight:700;letter-spacing:-.3px}
+.brand h1{font-family:'Space Grotesk';font-size:19px;font-weight:700;letter-spacing:-.3px;text-shadow:0 6px 14px rgba(18,33,26,.22)}
+[data-theme="dark"] .brand h1{text-shadow:0 6px 14px rgba(0,0,0,.6),0 3px 6px rgba(0,0,0,.35)}
 .brand span{display:block;font-size:11px;color:var(--muted);font-weight:500;letter-spacing:.3px}
 .header-actions{display:flex;align-items:center;gap:8px}
 .live{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:7px 11px;border-radius:20px;font-weight:500;box-shadow:var(--shadow)}
 .icon-btn{width:34px;height:34px;flex-shrink:0;border-radius:50%;border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--muted);cursor:pointer}
 .icon-btn svg{width:16px;height:16px}
 .icon-btn:active{transform:scale(.95)}
+/* floating look: --shadow is sized for the big cards and vanishes under small pills */
+.header-actions .live,.header-actions .icon-btn{box-shadow:0 8px 16px -5px rgba(18,33,26,.32),0 2px 5px rgba(18,33,26,.08)}
+[data-theme="dark"] .header-actions .live,[data-theme="dark"] .header-actions .icon-btn{box-shadow:0 8px 18px -4px #000,0 2px 6px rgba(0,0,0,.5)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:background .3s}
 .dot.on{background:var(--sky);animation:pulse 2s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(14,165,233,.5)}70%{box-shadow:0 0 0 7px rgba(14,165,233,0)}100%{box-shadow:0 0 0 0 rgba(14,165,233,0)}}
@@ -109,8 +113,8 @@ header{padding:26px 4px 18px;display:flex;align-items:center;justify-content:spa
   .climate .gauge-card p{font-size:11px}
 }
 .npk{display:flex;flex-direction:column;gap:12px;margin-bottom:26px}
-.npk-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:16px 18px 22px;display:flex;align-items:center;gap:14px;position:relative;overflow:hidden}
-.npk-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--grad, var(--c))}
+/* colour fades in from the left edge, with a small echo in the bottom-right corner */
+.npk-card{background:radial-gradient(110px 60px at 100% 100%,color-mix(in srgb,var(--c) 30.0%,transparent) 0%,color-mix(in srgb,var(--c) 20.8%,transparent) 17%,color-mix(in srgb,var(--c) 13.3%,transparent) 33%,color-mix(in srgb,var(--c) 7.5%,transparent) 50%,color-mix(in srgb,var(--c) 3.3%,transparent) 67%,color-mix(in srgb,var(--c) 0.8%,transparent) 83%,transparent 100%),linear-gradient(90deg,color-mix(in srgb,var(--c) 42.0%,transparent) 0%,color-mix(in srgb,var(--c) 31.9%,transparent) 6%,color-mix(in srgb,var(--c) 23.5%,transparent) 12%,color-mix(in srgb,var(--c) 16.6%,transparent) 18%,color-mix(in srgb,var(--c) 11.1%,transparent) 24%,color-mix(in srgb,var(--c) 6.9%,transparent) 30%,color-mix(in srgb,var(--c) 3.9%,transparent) 36%,color-mix(in srgb,var(--c) 1.8%,transparent) 42%,color-mix(in srgb,var(--c) 0.6%,transparent) 48%,color-mix(in srgb,var(--c) 0.1%,transparent) 54%,transparent 60%),var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:16px 18px 22px;display:flex;align-items:center;gap:14px;position:relative;overflow:hidden}
 .npk-badge{width:44px;height:44px;border-radius:13px;flex-shrink:0;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
 .npk-badge svg{width:23px;height:23px}
 .npk-body{flex:1;min-width:0}
@@ -142,21 +146,34 @@ nav button svg{width:18px;height:18px}
 }
 
 .trend-note{font-size:11px;color:var(--muted);margin:-6px 4px 14px}
+.trend-note b{font-weight:700;color:var(--text)}
 .trends{display:flex;flex-direction:column;gap:12px}
-.trend-card{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:16px 18px 14px}
-.trend-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+/* clear glass: see-through box with a glossy edge, no colour */
+.trend-card{
+  position:relative;overflow:hidden;border-radius:var(--radius);padding:13px 18px 11px;
+  background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.26) 55%,rgba(255,255,255,.42));
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.5),0 8px 22px -12px rgba(18,33,26,.3);
+}
+[data-theme="dark"] .trend-card{
+  background:linear-gradient(135deg,rgba(255,255,255,.11),rgba(255,255,255,.03) 55%,rgba(255,255,255,.07));
+  border-color:rgba(255,255,255,.17);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 8px 22px -12px rgba(0,0,0,.6);
+}
 .trend-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px}
 .trend-head p{font-size:13px;font-weight:600}
 .trend-now{font-family:'Space Grotesk';font-weight:700;font-size:16px}
 .trend-now small{font-size:10px;font-weight:500;color:var(--muted);margin-left:3px}
 .trend-chart{position:relative}
-.trend-svg{width:100%;height:84px;display:block;touch-action:none}
+.trend-svg{width:100%;height:68px;display:block;touch-action:none}
 .trend-baseline{stroke:var(--line);stroke-width:1}
 .trend-cross{stroke:var(--line);stroke-width:1}
 .trend-hit{cursor:crosshair}
 .trend-tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--ink);color:#fff;font-size:10px;font-weight:600;padding:5px 8px;border-radius:8px;white-space:nowrap;pointer-events:none;z-index:2}
 .trend-tip::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:4px solid transparent;border-top-color:var(--ink)}
 .trend-empty{height:84px;display:grid;place-items:center;color:var(--muted);font-size:11px}
+.trend-chart .trend-empty{height:68px}
 
 .import-card{margin:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .import-btn{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px;padding:12px 20px;font-family:inherit;font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
