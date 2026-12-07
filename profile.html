@@ -169,7 +169,7 @@
   $('signOutBtn').addEventListener('click', () => signOut(auth));
 
   /* ---- Idle auto sign-out: glass countdown warning, then back to the login page ---- */
-  const IDLE_LIMIT_MS = 5 * 60 * 1000;
+  const IDLE_LIMIT_MS = 30 * 60 * 1000;
   const WARN_BEFORE_MS = 60 * 1000;   // countdown fills the last 60 s
   const WARN_RING_C = 2 * Math.PI * 54;
   let idleTimer = null, warnTimer = null, warnInterval = null;

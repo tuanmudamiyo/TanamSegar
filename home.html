@@ -54,7 +54,7 @@
         <div class="state" id="dlState">—</div>
         <div class="sub" id="dlSub">Waiting for sensor…</div>
       </div>
-      <div class="lux"><span id="dlLux">—</span><small>light level</small></div>
+      <div class="lux"><span id="dlLux">—</span></div>
     </div>
 
     <p class="section-label">Climate · Temperature &amp; Humidity</p>
@@ -124,11 +124,11 @@
     { key:'humidity',    label:'Humidity',    src:'Air', max:100, weak:'#bae6fd', strong:'#0c4a6e', unit:'%',  decimals:1 }
   ];
   const npkCfg = [
-    { key:'nitrogen',   name:'Nitrogen (N)',   role:'Leaf growth',      idealMin:25, idealMax:35,  color:'var(--sky)',    grad:'var(--npk-n-grad)', max:300,
+    { key:'nitrogen',   name:'Nitrogen (N)',   role:'Leaf growth',      color:'var(--sky)',    grad:'var(--npk-n-grad)', max:300,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>' },
-    { key:'phosphorus', name:'Phosphorus (P)', role:'Root development', idealMin:40, idealMax:50,  color:'#f97316',       grad:'linear-gradient(135deg,#f97316,#facc15)', max:100,
+    { key:'phosphorus', name:'Phosphorus (P)', role:'Root development', color:'#f97316',       grad:'linear-gradient(135deg,#f97316,#facc15)', max:100,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>' },
-    { key:'potassium',  name:'Potassium (K)',  role:'Fruit & health',   idealMin:80, idealMax:120, color:'var(--violet)', grad:'linear-gradient(135deg,#c4b5fd,#7c3aed)', max:250,
+    { key:'potassium',  name:'Potassium (K)',  role:'Fruit & health',   color:'var(--violet)', grad:'linear-gradient(135deg,#c4b5fd,#7c3aed)', max:250,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/></svg>' }
   ];
   const soilCfg = [
@@ -238,8 +238,10 @@
           </svg>
           <div class="gauge-val">${val.toFixed(g.decimals ?? 1)}${g.unit ? `<small>${g.unit}</small>` : ''}</div>
         </div>
-        <p>${g.label}</p>
-        ${g.src ? `<div class="src">${g.src}</div>` : ''}
+        <div class="gauge-txt">
+          <p>${g.label}</p>
+          ${g.src ? `<div class="src">${g.src}</div>` : ''}
+        </div>
       </div>`;
     }).join('');
   }
@@ -248,26 +250,18 @@
     $('npk').innerHTML = npkCfg.map(n => {
       const val = Number(d[n.key] ?? 0);
       const pct = Math.min(val / n.max, 1) * 100;
-      const zoneLeft = n.idealMin / n.max * 100;
-      const zoneWidth = (n.idealMax - n.idealMin) / n.max * 100;
-      const status = val < n.idealMin ? ['low', 'Low'] : val > n.idealMax ? ['high', 'High'] : ['ok', 'Ideal'];
       return `
       <div class="npk-card" style="--c:${n.color};--grad:${n.grad}">
         <div class="npk-badge">${n.icon}</div>
         <div class="npk-body">
           <div class="name">${n.name}</div>
           <div class="role">${n.role}</div>
-          <div class="ideal">Ideal ${n.idealMin}-${n.idealMax} mg/kg</div>
         </div>
         <div class="npk-read">
           <div class="num">${val.toFixed(0)}</div>
           <div class="unit">mg/kg</div>
-          <span class="npk-chip ${status[0]}">${status[1]}</span>
         </div>
-        <div class="npk-bar">
-          <span class="zone" style="left:${zoneLeft}%;width:${zoneWidth}%"></span>
-          <i data-w="${pct}"></i>
-        </div>
+        <div class="npk-bar"><i data-w="${pct}"></i></div>
       </div>`;
     }).join('');
     requestAnimationFrame(() =>
@@ -318,7 +312,7 @@
   });
 
   /* ---- Idle auto sign-out: glass countdown warning, then back to the login page ---- */
-  const IDLE_LIMIT_MS = 5 * 60 * 1000;
+  const IDLE_LIMIT_MS = 30 * 60 * 1000;
   const WARN_BEFORE_MS = 60 * 1000;   // countdown fills the last 60 s
   const WARN_RING_C = 2 * Math.PI * 54;
   let idleTimer = null, warnTimer = null, warnInterval = null;
