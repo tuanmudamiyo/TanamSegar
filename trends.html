@@ -327,7 +327,7 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Dataset');
 
-      /* Watering and fertiliser times from the Analyze page's event log, so the
+      /* Watering and fertiliser times stored under /events, so the
          interventions travel with the readings. Optional: if /events cannot be
          read, the readings still download without this sheet. */
       let nEvents = 0;

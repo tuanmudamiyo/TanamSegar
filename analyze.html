@@ -61,27 +61,11 @@
     </div>
 
     <p class="section-label">Dataset collection</p>
-    <div class="collect-hero">
-      <div class="collect-count"><strong id="cRecords">—</strong><span>records logged</span></div>
-      <div class="collect-bar"><i id="cBar"></i></div>
-      <div class="collect-goal"><span id="cGoal">&nbsp;</span><span id="cPct">&nbsp;</span></div>
-    </div>
-
     <div class="collect-grid">
-      <div class="collect-tile" id="tileFresh">
-        <span class="ct-label">Last record</span>
-        <strong class="ct-val" id="cFresh">—</strong>
-        <span class="ct-sub" id="cFreshSub">checking…</span>
-      </div>
-      <div class="collect-tile" id="tileUptime">
+      <div class="collect-tile glow" id="tileUptime">
         <span class="ct-label">Uptime 24h</span>
         <strong class="ct-val" id="cUptime">—</strong>
         <span class="ct-sub" id="cUptimeSub">rows received</span>
-      </div>
-      <div class="collect-tile">
-        <span class="ct-label">Collecting since</span>
-        <strong class="ct-val" id="cSince">—</strong>
-        <span class="ct-sub" id="cSinceSub">&nbsp;</span>
       </div>
       <div class="collect-tile">
         <span class="ct-label">Largest gap</span>
@@ -99,22 +83,6 @@
       </table>
     </div>
 
-    <p class="section-label">Nutrient independence</p>
-    <div class="npk-check">
-      <div class="trend-empty" id="npkEmpty">Needs about half an hour of readings…</div>
-      <div id="npkBody" hidden></div>
-    </div>
-
-    <p class="section-label">Event log</p>
-    <div class="evt-card">
-      <div class="evt-actions">
-        <button type="button" class="evt-btn" data-evt="water">Watered</button>
-        <button type="button" class="evt-btn" data-evt="fertiliser">Fertilised</button>
-      </div>
-      <p class="import-status" id="evtStatus"></p>
-      <ul class="evt-list" id="evtList"></ul>
-    </div>
-
     <p class="stamp" id="cStamp">&nbsp;</p>
   </section>
 
@@ -128,7 +96,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import { getDatabase, ref, get, query, orderByKey, limitToLast, push } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, get, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
   import { loadForecaster, predict, recommend, demoRecords, demoActual } from "./forecast.js";
 
   /* Same project as home.html — keep these files in sync. */
@@ -172,11 +140,9 @@
   $('navProfile').addEventListener('click', () => { window.location.href = 'profile.html'; });
 
   /* ---- Dataset collection monitor ----
-     Watches /Logs while the ESP32 is collecting: how much data exists, whether
-     it is still arriving, and whether each sensor channel is actually moving.
+     Watches /Logs while the ESP32 is collecting: how complete the last 24 h
+     is, and whether each sensor channel is actually moving.
      Shares its /Logs read with the forecast card above it. */
-  const TARGET_DAYS = 28;
-  const TARGET_ROWS = TARGET_DAYS * 24 * 60;   // one record per minute
   const WINDOW_ROWS = 1500;                    // ~25 h, enough for the health checks
 
   const CHANNELS = [
@@ -216,71 +182,6 @@
     if (sec < 5400)   return Math.round(sec / 60) + 'm';
     if (sec < 172800) return (sec / 3600).toFixed(sec < 36000 ? 1 : 0) + 'h';
     return Math.round(sec / 86400) + 'd';
-  }
-
-  /* Pearson r. Returns null when there is too little data, or when one side
-     never moves (an undefined correlation, not a zero one). */
-  function pearson(xs, ys){
-    const n = xs.length;
-    if (n < 30) return null;
-    let sx = 0, sy = 0;
-    for (let i = 0; i < n; i++){ sx += xs[i]; sy += ys[i]; }
-    const mx = sx / n, my = sy / n;
-    let cov = 0, vx = 0, vy = 0;
-    for (let i = 0; i < n; i++){
-      const a = xs[i] - mx, b = ys[i] - my;
-      cov += a * b; vx += a * a; vy += b * b;
-    }
-    if (vx === 0 || vy === 0) return null;
-    return cov / Math.sqrt(vx * vy);
-  }
-
-  let lastTs = 0;
-
-  /* Ticks on its own so a stall becomes visible without reloading the page. */
-  function paintFreshness(){
-    if (!lastTs) return;
-    const age  = Date.now() / 1000 - lastTs;
-    const tile = $('tileFresh');
-    $('cFresh').textContent = fmtAge(age) + ' ago';
-    tile.classList.remove('good', 'warn', 'bad');
-    if (age < 180){
-      tile.classList.add('good');
-      $('cFreshSub').textContent = 'logging normally';
-    } else if (age < 900){
-      tile.classList.add('warn');
-      $('cFreshSub').textContent = 'later than expected';
-    } else {
-      tile.classList.add('bad');
-      $('cFreshSub').textContent = 'collection has stalled';
-    }
-  }
-
-  /* Keys only - stays small even at 40k records, and gives an exact count. */
-  async function loadTotals(user){
-    const token = await user.getIdToken();
-    const res = await fetch(firebaseConfig.databaseURL + '/Logs.json?shallow=true', {
-      headers: { Authorization: 'Bearer ' + token }
-    });
-    if (!res.ok) throw new Error('shallow read failed: ' + res.status);
-    const keys = await res.json();
-    const list = keys ? Object.keys(keys).map(Number).filter(n => n > 0).sort((a, b) => a - b) : [];
-
-    $('cRecords').textContent = nf(list.length);
-    $('cGoal').textContent = 'target ' + nf(TARGET_ROWS) + ' · ' + TARGET_DAYS + ' days';
-    const pct = Math.min(100, list.length / TARGET_ROWS * 100);
-    $('cBar').style.width = pct.toFixed(1) + '%';
-    $('cPct').textContent = (list.length && pct < 1) ? '<1%' : Math.round(pct) + '%';
-
-    if (!list.length) return;
-    lastTs = list[list.length - 1];
-    const first = list[0];
-    $('cSince').textContent = new Date(first * 1000)
-      .toLocaleDateString('en-GB', { day:'numeric', month:'short' });
-    const days = (lastTs - first) / 86400;
-    $('cSinceSub').textContent = days < 1 ? 'started today' : days.toFixed(1) + ' days span';
-    paintFreshness();
-    setInterval(paintFreshness, 15000);
   }
 
   async function loadHealth(snap){
@@ -335,105 +236,21 @@
     });
     $('diagEmpty').hidden = true;
     $('diagTable').hidden = false;
-
-    /* --- do N, P and K move independently of EC, or are they derived from it? --- */
-    const ecv = [], nv = [], pv = [], kv = [];
-    rows.forEach(r => {
-      const e = num(r.ec), a = num(r.nitrogen), b = num(r.phosphorus), c = num(r.potassium);
-      /* Skip bad RS485 frames (0 or 1999) - a handful of them can drag a true
-         r of 0.99 down far enough to hide a probe that derives NPK from EC. */
-      const real = e !== null && e >= 0.02 && e <= 12 &&
-        [a, b, c].every(v => v !== null && v >= 0.5 && v <= 900);
-      if (real){
-        ecv.push(e); nv.push(a); pv.push(b); kv.push(c);
-      }
-    });
-    const corr = [
-      ['Nitrogen',   pearson(ecv, nv)],
-      ['Phosphorus', pearson(ecv, pv)],
-      ['Potassium',  pearson(ecv, kv)]
-    ];
-    if (corr.some(pair => pair[1] !== null)){
-      let html = '', hot = 0;
-      corr.forEach(pair => {
-        const label = pair[0], v = pair[1];
-        if (v === null){
-          html += '<div class="corr-row"><b>' + label + '</b><div class="corr-track"></div>' +
-                  '<span class="corr-val">—</span></div>';
-          return;
-        }
-        const a = Math.abs(v);
-        if (a >= 0.95) hot++;
-        html += '<div class="corr-row"><b>' + label + '</b><div class="corr-track">' +
-                '<i class="' + (a >= 0.95 ? 'hot' : '') + '" style="width:' + (a * 100).toFixed(0) + '%"></i>' +
-                '</div><span class="corr-val">' + v.toFixed(2) + '</span></div>';
-      });
-      html += hot
-        ? '<p class="corr-note bad">' + hot + ' of 3 nutrient channels track EC almost exactly ' +
-          '(|r| &ge; 0.95), which suggests the probe derives N, P and K from its EC reading rather ' +
-          'than measuring them separately. Worth raising with your supervisor before committing to the full run.</p>'
-        : '<p class="corr-note">Each nutrient channel correlated against EC over the last 24 h. ' +
-          'Values close to 1.00 would mean the probe is deriving them from EC instead of measuring ' +
-          'them independently.</p>';
-      $('npkBody').innerHTML = html;
-      $('npkEmpty').hidden = true;
-      $('npkBody').hidden  = false;
-    }
   }
 
-  /* ---- Event log: watering and fertiliser timestamps ----
-     Returns the most recent fertiliser time, which the advice uses to say
+  /* Most recent fertiliser time in /events, if any. The advice uses it to say
      "give it time" instead of recommending a second dose on top of the first. */
-  async function loadEvents(){
-    const list = $('evtList');
-    let lastFert = null;
+  async function loadLastFertiliser(){
     try {
       const snap = await get(query(ref(db, 'events'), orderByKey(), limitToLast(8)));
-      list.innerHTML = '';
-      if (!snap.exists()){
-        list.innerHTML = '<li><span>Nothing recorded yet</span></li>';
-        return null;
-      }
-      const v = snap.val();
-      Object.keys(v).sort().reverse().forEach(k => {
-        const e = v[k] || {};
-        if (e.type === 'fertiliser' && e.at && (!lastFert || e.at > lastFert)) lastFert = e.at;
-        const when = e.at
-          ? new Date(e.at * 1000).toLocaleString('en-GB',
-              { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })
-          : '';
-        const li = document.createElement('li');
-        li.innerHTML = '<b>' + (e.type === 'fertiliser' ? 'Fertilised' : 'Watered') + '</b>' +
-                       '<span>' + when + '</span>';
-        list.appendChild(li);
-      });
+      const times = Object.values(snap.val() || {})
+        .filter(e => e && e.type === 'fertiliser' && e.at).map(e => e.at);
+      return times.length ? Math.max(...times) : null;
     } catch (err) {
-      list.innerHTML = '';
-      $('evtStatus').classList.add('error');
-      $('evtStatus').textContent = 'Event log needs the /events rule published in Firebase.';
+      console.error(err);
+      return null;
     }
-    return lastFert;
   }
-
-  document.querySelectorAll('.evt-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const type = btn.dataset.evt;
-      btn.classList.add('busy');
-      $('evtStatus').classList.remove('error');
-      $('evtStatus').textContent = 'Saving…';
-      try {
-        await push(ref(db, 'events'), { type: type, at: Math.floor(Date.now() / 1000) });
-        $('evtStatus').textContent = type === 'water' ? 'Watering recorded.' : 'Fertiliser recorded.';
-        const lastFert = await loadEvents();
-        if (lastSnap) runForecast(lastSnap, lastFert);   // advice reflects the new dose at once
-      } catch (err) {
-        console.error(err);
-        $('evtStatus').classList.add('error');
-        $('evtStatus').textContent = 'Could not save - publish the /events rule in Firebase first.';
-      }
-      btn.classList.remove('busy');
-    });
-  });
 
   /* ---- Forecast & advice ----
      The LSTM runs here in the browser with TensorFlow.js - there is no backend.
@@ -758,15 +575,14 @@
     drawDemoChart();
   });
 
-  async function startMonitor(user){
+  async function startMonitor(){
     // one /Logs read serves both the health checks and the forecast
     let snap = null;
     try { snap = await get(query(ref(db, 'Logs'), orderByKey(), limitToLast(WINDOW_ROWS))); }
     catch (err) { console.error(err); }
     lastSnap = snap;
-    try { await loadTotals(user); } catch (err) { console.error(err); }
     try { await loadHealth(snap); } catch (err) { console.error(err); }
-    const lastFert = await loadEvents();
+    const lastFert = await loadLastFertiliser();
     $('cStamp').textContent = 'Checked ' +
       new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
     runForecast(snap, lastFert);
@@ -836,7 +652,7 @@
     }
     $('pageLoader').hidden = true;
     resetIdleTimer();
-    startMonitor(user);
+    startMonitor();
   });
 </script>
 </body>
