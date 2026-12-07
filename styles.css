@@ -11,6 +11,9 @@
   --sky:#0ea5e9;
   --clay:#ef5a44;
   --violet:#8b5cf6;
+  --soft-green:#6bb38a;   /* status colours on Analyze: muted green / amber / red */
+  --soft-amber:#d9b36a;
+  --soft-red:#dc8f87;
   --radius:20px;
   --shadow:0 8px 24px -14px rgba(18,33,26,.28);
   --nav-glow:rgba(14,165,233,.6);   /* active tab glow: blue in light mode */
@@ -28,6 +31,9 @@
   --sky:#38bdf8;
   --clay:#f3735c;
   --violet:#a78bfa;
+  --soft-green:#7cc09a;
+  --soft-amber:#d8b878;
+  --soft-red:#dd9890;
   --shadow:0 8px 28px -12px rgba(0,0,0,.65);
   --nav-glow:rgba(255,255,255,.8);  /* active tab glow: white in dark mode */
   --npk-n-grad:linear-gradient(135deg,#38bdf8,#ffffff);  /* nitrogen: blue -> white (dark mode) */
@@ -260,14 +266,14 @@ nav button svg{width:18px;height:18px}
 .ct-sub{font-size:10px;color:var(--muted)}
 /* uptime: status colour rings the box and fades towards its centre */
 .collect-tile.glow{--c:var(--muted);border-color:color-mix(in srgb,var(--c) 60%,transparent);box-shadow:inset 0 0 26px -4px color-mix(in srgb,var(--c) 55%,transparent),0 6px 20px -10px color-mix(in srgb,var(--c) 60%,transparent);animation:tileGlow 3.6s ease-in-out infinite}
-.collect-tile.glow.good{--c:var(--leaf)}
-.collect-tile.glow.warn{--c:var(--amber)}
-.collect-tile.glow.bad{--c:var(--clay)}
+.collect-tile.glow.good{--c:var(--soft-green)}
+.collect-tile.glow.warn{--c:var(--soft-amber)}
+.collect-tile.glow.bad{--c:var(--soft-red)}
 @keyframes tileGlow{50%{box-shadow:inset 0 0 38px 0 color-mix(in srgb,var(--c) 55%,transparent),0 6px 24px -8px color-mix(in srgb,var(--c) 70%,transparent)}}
 @media (prefers-reduced-motion:reduce){.collect-tile.glow{animation:none}}
-.collect-tile.good .ct-val{color:var(--leaf)}
-.collect-tile.warn .ct-val{color:var(--amber)}
-.collect-tile.bad .ct-val{color:var(--clay)}
+.collect-tile.good .ct-val{color:color-mix(in srgb,var(--soft-green) 72%,var(--text))}
+.collect-tile.warn .ct-val{color:color-mix(in srgb,var(--soft-amber) 72%,var(--text))}
+.collect-tile.bad .ct-val{color:color-mix(in srgb,var(--soft-red) 72%,var(--text))}
 .diag-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:4px 16px 12px;margin-top:8px}
 table.diag{width:100%;border-collapse:collapse;font-size:12px}
 table.diag th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600;padding:12px 0 8px;border-bottom:1px solid var(--line)}
@@ -276,9 +282,9 @@ table.diag td{padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--line
 table.diag tr:last-child td{border-bottom:0}
 table.diag td:first-child{font-weight:500}
 .diag-pill{display:inline-block;font-size:10px;font-weight:600;padding:3px 8px;border-radius:99px;white-space:nowrap}
-.diag-pill.ok{color:var(--leaf);background:color-mix(in srgb,var(--leaf) 13%,transparent)}
-.diag-pill.warn{color:var(--amber);background:color-mix(in srgb,var(--amber) 15%,transparent)}
-.diag-pill.bad{color:var(--clay);background:color-mix(in srgb,var(--clay) 15%,transparent)}
+.diag-pill.ok{color:color-mix(in srgb,var(--soft-green) 62%,var(--text));background:color-mix(in srgb,var(--soft-green) 20%,transparent)}
+.diag-pill.warn{color:color-mix(in srgb,var(--soft-amber) 62%,var(--text));background:color-mix(in srgb,var(--soft-amber) 20%,transparent)}
+.diag-pill.bad{color:color-mix(in srgb,var(--soft-red) 62%,var(--text));background:color-mix(in srgb,var(--soft-red) 20%,transparent)}
 
 /* ---- Forecast & advice (analyze.html) ---- */
 .fc-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:12px 16px 12px;margin:8px 0 22px}
@@ -286,17 +292,17 @@ table.diag td:first-child{font-weight:500}
 .fc-badge{font-size:10px;font-weight:600;padding:3px 9px;border-radius:99px;color:color-mix(in srgb,var(--sky) 78%,var(--text));background:color-mix(in srgb,var(--sky) 15%,transparent);white-space:nowrap}
 .fc-issued{font-size:11px;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
 .fc-advice{list-style:none;margin:10px 0 4px;padding:0;display:flex;flex-direction:column;gap:8px}
-.fc-item{--c:var(--leaf);display:grid;grid-template-columns:1fr;gap:2px;padding:12px 14px;border-radius:16px;
+.fc-item{--c:var(--soft-green);display:grid;grid-template-columns:1fr;gap:2px;padding:12px 14px;border-radius:16px;
   border:1px solid color-mix(in srgb,var(--c) 32%,transparent);
   background:
     linear-gradient(160deg,rgba(255,255,255,var(--sheen)) 0%,transparent 46%),
     linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,transparent),color-mix(in srgb,var(--c) 9%,transparent));
   -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,var(--edge)),0 8px 20px -12px color-mix(in srgb,var(--c) 65%,transparent)}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,var(--edge)),0 8px 20px -14px color-mix(in srgb,var(--c) 50%,transparent)}
 .fc-item{--sheen:.6;--edge:.85}
 [data-theme="dark"] .fc-item{--sheen:.09;--edge:.16}
-.fc-item.watch{--c:var(--amber)}
-.fc-item.act{--c:var(--clay)}
+.fc-item.watch{--c:var(--soft-amber)}
+.fc-item.act{--c:var(--soft-red)}
 .fc-area{font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700;color:color-mix(in srgb,var(--c) 62%,var(--text))}
 .fc-item b{font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:600}
 .fc-detail{font-size:12px;color:var(--muted);line-height:1.45}
