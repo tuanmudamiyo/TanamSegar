@@ -291,7 +291,15 @@ nav button svg{width:18px;height:18px}
 .collect-tile.good .ct-val{color:color-mix(in srgb,var(--soft-green) 72%,var(--text))}
 .collect-tile.warn .ct-val{color:color-mix(in srgb,var(--soft-amber) 72%,var(--text))}
 .collect-tile.bad .ct-val{color:color-mix(in srgb,var(--soft-red) 72%,var(--text))}
-.diag-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:4px 16px 12px;margin-top:8px}
+.diag-card,.evt-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--radius);padding:4px 16px 12px;margin-top:8px}
+.evt-actions{display:flex;gap:8px;padding:14px 0 4px}
+.evt-btn{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 8px;font-family:inherit;font-size:12px;font-weight:600;color:var(--text);cursor:pointer}
+.evt-btn:active{transform:scale(.98)}
+.evt-btn.busy{opacity:.55;pointer-events:none}
+.evt-list{list-style:none;font-size:11px;color:var(--muted)}
+.evt-list li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.evt-list li:last-child{border-bottom:0}
+.evt-list b{color:var(--text);font-weight:600}
 table.diag{width:100%;border-collapse:collapse;font-size:12px}
 table.diag th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600;padding:12px 0 8px;border-bottom:1px solid var(--line)}
 table.diag th:not(:first-child),table.diag td:not(:first-child){text-align:right}

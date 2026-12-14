@@ -83,6 +83,16 @@
       </table>
     </div>
 
+    <p class="section-label">Event log</p>
+    <div class="evt-card">
+      <div class="evt-actions">
+        <button type="button" class="evt-btn" data-evt="water">Watered</button>
+        <button type="button" class="evt-btn" data-evt="fertiliser">Fertilised</button>
+      </div>
+      <p class="import-status" id="evtStatus"></p>
+      <ul class="evt-list" id="evtList"></ul>
+    </div>
+
     <p class="stamp" id="cStamp">&nbsp;</p>
   </section>
 
@@ -96,7 +106,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import { getDatabase, ref, get, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, get, query, orderByKey, limitToLast, push } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
   import { loadForecaster, predict, recommend, demoRecords, demoActual } from "./forecast.js";
 
   /* Same project as home.html — keep these files in sync. */
@@ -238,19 +248,66 @@
     $('diagTable').hidden = false;
   }
 
-  /* Most recent fertiliser time in /events, if any. The advice uses it to say
-     "give it time" instead of recommending a second dose on top of the first. */
-  async function loadLastFertiliser(){
+  /* ---- Event log: watering and fertiliser timestamps ----
+     Shows the last 8 events and returns the most recent fertiliser time, which
+     the advice uses to say "give it time" instead of recommending a second
+     dose on top of the first. The times also go into the Trends download
+     (Events sheet), so the readings can be labelled for training. */
+  async function loadEvents(){
+    const list = $('evtList');
+    let lastFert = null;
     try {
       const snap = await get(query(ref(db, 'events'), orderByKey(), limitToLast(8)));
-      const times = Object.values(snap.val() || {})
-        .filter(e => e && e.type === 'fertiliser' && e.at).map(e => e.at);
-      return times.length ? Math.max(...times) : null;
+      list.innerHTML = '';
+      if (!snap.exists()){
+        list.innerHTML = '<li><span>Nothing recorded yet</span></li>';
+        return null;
+      }
+      const v = snap.val();
+      Object.keys(v).sort().reverse().forEach(k => {
+        const e = v[k] || {};
+        if (e.type === 'fertiliser' && e.at && (!lastFert || e.at > lastFert)) lastFert = e.at;
+        const when = e.at
+          ? new Date(e.at * 1000).toLocaleString('en-GB',
+              { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })
+          : '';
+        const li = document.createElement('li');
+        const b = document.createElement('b');
+        b.textContent = e.type === 'fertiliser' ? 'Fertilised' : 'Watered';
+        const s = document.createElement('span');
+        s.textContent = when;
+        li.append(b, s);
+        list.appendChild(li);
+      });
     } catch (err) {
       console.error(err);
-      return null;
+      list.innerHTML = '';
+      $('evtStatus').classList.add('error');
+      $('evtStatus').textContent = 'Event log needs the /events rule published in Firebase.';
     }
+    return lastFert;
   }
+
+  document.querySelectorAll('.evt-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const type = btn.dataset.evt;
+      btn.classList.add('busy');
+      $('evtStatus').classList.remove('error');
+      $('evtStatus').textContent = 'Saving…';
+      try {
+        await push(ref(db, 'events'), { type: type, at: Math.floor(Date.now() / 1000) });
+        $('evtStatus').textContent = type === 'water' ? 'Watering recorded.' : 'Fertiliser recorded.';
+        const lastFert = await loadEvents();
+        liveFert = lastFert;
+        if (lastSnap && fcMode === 'live') runForecast(lastSnap, lastFert);   // advice reflects the new dose at once
+      } catch (err) {
+        console.error(err);
+        $('evtStatus').classList.add('error');
+        $('evtStatus').textContent = 'Could not save - publish the /events rule in Firebase first.';
+      }
+      btn.classList.remove('busy');
+    });
+  });
 
   /* ---- Forecast & advice ----
      The LSTM runs here in the browser with TensorFlow.js - there is no backend.
@@ -582,7 +639,7 @@
     catch (err) { console.error(err); }
     lastSnap = snap;
     try { await loadHealth(snap); } catch (err) { console.error(err); }
-    const lastFert = await loadLastFertiliser();
+    const lastFert = await loadEvents();
     $('cStamp').textContent = 'Checked ' +
       new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
     runForecast(snap, lastFert);
