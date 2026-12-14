@@ -310,41 +310,59 @@
          only: Excel dates carry no time zone, so it shows whatever zone the
          downloading computer was set to. ml/import_download.py uses the Unix
          column alone, so the dataset cannot shift by hours between machines. */
-      const rows = [['Time', 'Unix Time (s)', 'Temperature', 'Humidity', 'Light', 'Nitrogen', 'Phosphorus', 'Potassium', 'Moisture', 'Soil Temperature', 'EC', 'pH']];
-      keys.forEach(k => {
+      /* Watering and fertiliser times stored under /events, so the
+         interventions travel with the readings. Optional: if /events cannot be
+         read, the readings still download without them. */
+      const evLabel = e => e.type === 'fertiliser' ? 'Fertilised' : e.type === 'water' ? 'Watered' : String(e.type || '');
+      let ev = [];
+      try {
+        const evSnap = await get(ref(db, 'events'));
+        if (evSnap.exists()) ev = Object.values(evSnap.val() || {})
+          .filter(e => e && e.at).sort((a, b) => a.at - b.at);
+      } catch (evErr) { console.warn('events not included:', evErr); }
+
+      const secs = keys.map(k => Number((logs[k] || {}).timestamp || k));
+
+      /* 'Event' column: each event is written on the reading closest in time
+         (within 30 min), so it can be seen next to the values. It is for
+         reading by eye only - import_download.py reads columns by name and
+         ignores this one, and uses the Events sheet instead. */
+      const evAt = new Map();
+      ev.forEach(e => {
+        let lo = 0, hi = secs.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (secs[mid] < e.at) lo = mid + 1; else hi = mid; }
+        const i = (lo > 0 && Math.abs(secs[lo - 1] - e.at) <= Math.abs(secs[lo] - e.at)) ? lo - 1 : lo;
+        if (secs.length && Math.abs(secs[i] - e.at) <= 1800)
+          evAt.set(i, evAt.has(i) ? evAt.get(i) + ' + ' + evLabel(e) : evLabel(e));
+      });
+
+      const rows = [['Time', 'Unix Time (s)', 'Temperature', 'Humidity', 'Light', 'Nitrogen', 'Phosphorus', 'Potassium', 'Moisture', 'Soil Temperature', 'EC', 'pH', 'Event']];
+      keys.forEach((k, i) => {
         const rec = logs[k] || {};
         const m = logMetrics(rec);
-        const sec = Number(rec.timestamp || k);
+        const sec = secs[i];
         rows.push([
           new Date(sec * 1000), sec,
           m.temperature ?? '', m.humidity ?? '', m.ldr ?? '',
           m.nitrogen ?? '', m.phosphorus ?? '', m.potassium ?? '',
-          m.moisture ?? '', m.soilTemp ?? '', m.ec ?? '', m.ph ?? ''
+          m.moisture ?? '', m.soilTemp ?? '', m.ec ?? '', m.ph ?? '',
+          evAt.get(i) ?? ''
         ]);
       });
       const ws = XLSX.utils.aoa_to_sheet(rows, { cellDates: true });
-      ws['!cols'] = [{ wch: 20 }, { wch: 13 }, ...Array(10).fill({ wch: 12 })];
+      ws['!cols'] = [{ wch: 20 }, { wch: 13 }, ...Array(11).fill({ wch: 12 })];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Dataset');
 
-      /* Watering and fertiliser times stored under /events, so the
-         interventions travel with the readings. Optional: if /events cannot be
-         read, the readings still download without this sheet. */
       let nEvents = 0;
-      try {
-        const evSnap = await get(ref(db, 'events'));
-        if (evSnap.exists()) {
-          const ev = Object.values(evSnap.val() || {})
-            .filter(e => e && e.at).sort((a, b) => a.at - b.at);
-          const evRows = [['Time', 'Unix Time (s)', 'Event']];
-          ev.forEach(e => evRows.push([new Date(e.at * 1000), e.at,
-            e.type === 'fertiliser' ? 'Fertilised' : e.type === 'water' ? 'Watered' : String(e.type || '')]));
-          const evWs = XLSX.utils.aoa_to_sheet(evRows, { cellDates: true });
-          evWs['!cols'] = [{ wch: 20 }, { wch: 13 }, { wch: 12 }];
-          XLSX.utils.book_append_sheet(wb, evWs, 'Events');
-          nEvents = ev.length;
-        }
-      } catch (evErr) { console.warn('events not included:', evErr); }
+      if (ev.length) {
+        const evRows = [['Time', 'Unix Time (s)', 'Event']];
+        ev.forEach(e => evRows.push([new Date(e.at * 1000), e.at, evLabel(e)]));
+        const evWs = XLSX.utils.aoa_to_sheet(evRows, { cellDates: true });
+        evWs['!cols'] = [{ wch: 20 }, { wch: 13 }, { wch: 12 }];
+        XLSX.utils.book_append_sheet(wb, evWs, 'Events');
+        nEvents = ev.length;
+      }
 
       XLSX.writeFile(wb, `tanamsegar_dataset_${new Date().toISOString().slice(0, 10)}.xlsx`);
       statusEl.textContent = `Downloaded ${rows.length - 1} readings` +
