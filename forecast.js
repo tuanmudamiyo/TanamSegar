@@ -6,14 +6,14 @@
 
    No Firebase in here on purpose. The same file is loaded by analyze.html and
    by the Node parity test, which checks that a window built here matches the
-   one ml/prepare_dataset.py built for training. Any difference between the two
+   one Back end/prepare_dataset.py built for training. Any difference between the two
    is training/serving skew: the model receives inputs it was never trained on
    and returns confident nonsense, with no error anywhere.
 
    So every step below mirrors a named step in prepare_dataset.py. Change one,
    change the other, and re-run the parity test. */
 
-/* ---- preprocessing constants, copied from ml/prepare_dataset.py ---- */
+/* ---- preprocessing constants, copied from Back end/prepare_dataset.py ---- */
 
 const RAW_CH = ['temperature', 'humidity', 'ldr', 'moisture', 'soilTemp',
                 'ec', 'ph', 'nitrogen', 'phosphorus', 'potassium'];
@@ -35,7 +35,6 @@ const MAX_RATE_PER_MIN = {
 const MAX_GAP_MIN = 40;          // longest gap prepare_dataset.py interpolates
 const DELTA_CH = ['moisture', 'ec', 'nitrogen', 'potassium'];
 const STALE_AFTER_SEC = 30 * 60; // no forecast from data this old
-const UNFAMILIAR_MARGIN = 0.25;  // beyond the training range by 25 % of its width
 
 const svp = t => 0.6108 * Math.exp(17.27 * t / (t + 237.3));
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -193,9 +192,7 @@ export function buildWindow(records, contract, nowSec){
   return { ok: true, X, anchor, last, lastBin, issuedAt: lastBin + stepSec };
 }
 
-/* Runs the model. Each output whose test score did not beat persistence
-   reports the current value instead ("no change"), flagged as such - the
-   page never shows a forecast that is known to be worse than doing nothing. */
+/* Runs the model and returns the +6 h forecast for each target. */
 export function predict(fc, records, nowSec){
   const { tf, model, contract } = fc;
   const w = buildWindow(records, contract, nowSec);
@@ -207,18 +204,6 @@ export function predict(fc, records, nowSec){
     for (let k = 0; k < nf; k++)
       Xs[i * nf + k] = (w.X[i * nf + k] - contract.x_mu[k]) / contract.x_sd[k];
 
-  // Readings outside the range seen in training (e.g. soil soaked to 100 % by
-  // rain when training never went above ~55 %). The forecast is still shown,
-  // but flagged: the model is extrapolating.
-  const unfamiliar = [];
-  for (const [ch, [lo, hi]] of Object.entries(contract.train_range || {})){
-    const k = contract.features.indexOf(ch), pad = (hi - lo) * UNFAMILIAR_MARGIN;
-    for (let i = 0; i < L; i++){
-      const v = w.X[i * nf + k];
-      if (v < lo - pad || v > hi + pad){ unfamiliar.push(ch); break; }
-    }
-  }
-
   const raw = tf.tidy(() => model.predict(tf.tensor3d(Xs, [1, L, nf])).dataSync().slice());
 
   const nt = contract.targets.length;
@@ -226,46 +211,14 @@ export function predict(fc, records, nowSec){
   contract.horizons_h.forEach((h, hi) => {
     contract.targets.forEach((t, ti) => {
       const j = hi * nt + ti;
-      const name = contract.outputs[j];
       let v = raw[j] * contract.y_sd[j] + contract.y_mu[j];
       if (contract.residual) v += w.anchor[t];
-      const sk = (contract.skill || {})[name];
-      const trusted = !!(sk && sk.beats_persistence);
-      (out[t] = out[t] || {})[h] = {
-        value: trusted ? v : w.anchor[t],
-        model: v,
-        source: trusted ? 'model' : 'persistence',
-        skill: sk ? sk.skill_pct : null
-      };
+      const sk = (contract.skill || {})[contract.outputs[j]];
+      (out[t] = out[t] || {})[h] = { value: v, skill: sk ? sk.skill_pct : null };
     });
   });
 
-  return { ok: true, issuedAt: w.issuedAt, current: w.last, anchor: w.anchor, forecast: out, unfamiliar };
-}
-
-/* ---- demo mode ----
-   Replays a recorded run (model/demo.json: the 10-minute grid the model was
-   trained and tested on). Row k is "now". The model is given rows before k
-   only, so nothing from the future leaks into the forecast; rows from k on are
-   what actually happened, which is what the forecast is judged against.
-   Each grid row becomes one record in the middle of its bin, so the browser's
-   resampling reproduces the grid exactly. */
-export function demoRecords(demo, contract, k){
-  const step = demo.grid_min * 60;
-  const back = contract.lookback + contract.delta_steps + Math.floor(MAX_GAP_MIN / contract.grid_min) + 4;
-  const records = [];
-  for (let j = Math.max(0, k - back); j < k; j++){
-    const m = {};
-    for (const c of RAW_CH) m[c] = demo.data[c][j];
-    records.push({ ts: demo.t0 + j * step + step / 2, m });
-  }
-  return { records, now: demo.t0 + k * step + 1 };
-}
-
-/* What actually happened h hours after "now" (row k) - the training target. */
-export function demoActual(demo, k, channel, h){
-  const v = demo.data[channel][k + Math.round(h * 60 / demo.grid_min)];
-  return isNum(v) ? v : null;
+  return { ok: true, issuedAt: w.issuedAt, current: w.last, anchor: w.anchor, forecast: out };
 }
 
 /* ---- recommendations ----
@@ -290,34 +243,31 @@ const LABEL = { nitrogen: 'Nitrogen', phosphorus: 'Phosphorus', potassium: 'Pota
 
 export function recommend(p, contract, opts = {}){
   const A = ADVICE, f = p.forecast, cur = p.current, out = [];
-  const h6 = Math.min(...contract.horizons_h), h24 = Math.max(...contract.horizons_h);
+  const h = contract.horizons_h[0];   // the model forecasts +6 h only
   const fmt = (v, d = 0) => v.toFixed(d);
 
-  /* irrigation - current reading and the short-horizon forecast */
-  const mNow = cur.moisture, m6 = f.moisture[h6].value, m24 = f.moisture[h24].value;
+  /* irrigation - current reading and the +6 h forecast */
+  const mNow = cur.moisture, m6 = f.moisture[h].value;
   if (mNow < A.moisture.critical){
     out.push({ level: 'act', area: 'Irrigation', title: 'Water now',
       detail: 'Moisture is ' + fmt(mNow) + '%, below the ' + A.moisture.critical + '% stress point.' });
   } else if (m6 < A.moisture.refill){
-    out.push({ level: 'act', area: 'Irrigation', title: 'Water within ' + h6 + ' hours',
+    out.push({ level: 'act', area: 'Irrigation', title: 'Water within ' + h + ' hours',
       detail: 'Moisture is forecast to reach ' + fmt(m6) + '% (refill point ' + A.moisture.refill + '%).' });
-  } else if (m24 < A.moisture.refill){
-    out.push({ level: 'watch', area: 'Irrigation', title: 'Plan to water tomorrow morning',
-      detail: 'Forecast ' + fmt(m24) + '% in ' + h24 + ' h. Morning watering loses less to evaporation.' });
   } else if (mNow > A.moisture.wet){
     out.push({ level: 'ok', area: 'Irrigation', title: 'Skip watering',
       detail: 'Moisture is ' + fmt(mNow) + '% - the mix is near field capacity.' });
   } else {
     out.push({ level: 'ok', area: 'Irrigation', title: 'No watering needed',
-      detail: 'Forecast stays above ' + A.moisture.refill + '% for the next ' + h24 + ' h.' });
+      detail: 'Forecast stays above ' + A.moisture.refill + '% for the next ' + h + ' h.' });
   }
 
   /* salinity - high EC overrides any fertiliser advice */
-  const ecNow = cur.ec, ec24 = f.ec[h24].value, ecPeak = Math.max(ecNow, ec24);
+  const ecNow = cur.ec, ec6 = f.ec[h].value, ecPeak = Math.max(ecNow, ec6);
   const saltHigh = ecPeak >= A.ec.high;
   if (saltHigh){
     out.push({ level: 'act', area: 'Salinity', title: 'Hold fertiliser and flush',
-      detail: 'EC ' + fmt(ecNow, 2) + ' dS/m' + (ec24 > ecNow ? ', rising to ' + fmt(ec24, 2) : '') +
+      detail: 'EC ' + fmt(ecNow, 2) + ' dS/m' + (ec6 > ecNow ? ', rising to ' + fmt(ec6, 2) : '') +
         '. Water through until it drains freely to leach salts.' });
   } else if (ecPeak >= A.ec.watch){
     out.push({ level: 'watch', area: 'Salinity', title: 'Salts building up',
@@ -329,8 +279,8 @@ export function recommend(p, contract, opts = {}){
   const low = [], watch = [], recovering = [];
   for (const t of ['nitrogen', 'phosphorus', 'potassium']){
     const ref = contract.x_mu[contract.features.indexOf(t)];
-    const v24 = f[t][h24].value, drop = (ref - v24) / ref;
-    const falling = v24 < cur[t];
+    const v6 = f[t][h].value, drop = (ref - v6) / ref;
+    const falling = v6 < cur[t];
     if (drop >= A.nutrient.act && falling) low.push([t, drop]);
     else if (drop >= A.nutrient.watch && falling) watch.push([t, drop]);
     else if (drop >= A.nutrient.watch) recovering.push([t, drop]);   // low, but on the way back up
@@ -351,13 +301,13 @@ export function recommend(p, contract, opts = {}){
   } else if ((low.length || watch.length) && !saltHigh){
     const all = low.concat(watch);
     out.push({ level: 'watch', area: 'Fertiliser', title: names(all) + ' trending down',
-      detail: 'Forecast ' + worst(all) + '% below usual within ' + h24 + ' h. No dose needed yet.' });
+      detail: 'Forecast ' + worst(all) + '% below usual within ' + h + ' h. No dose needed yet.' });
   } else if (recovering.length && !saltHigh){
     out.push({ level: 'ok', area: 'Fertiliser', title: names(recovering) + ' recovering',
-      detail: 'Still ' + worst(recovering) + '% below usual but rising over the next ' + h24 + ' h. No dose needed.' });
+      detail: 'Still ' + worst(recovering) + '% below usual but rising over the next ' + h + ' h. No dose needed.' });
   } else if (!saltHigh){
     out.push({ level: 'ok', area: 'Fertiliser', title: 'Nutrients holding',
-      detail: 'N, P and K stay near this pot\'s usual levels over the next ' + h24 + ' h.' });
+      detail: 'N, P and K stay near this pot\'s usual levels over the next ' + h + ' h.' });
   }
 
   /* pH - current reading only; it moves less than the probe's 0.1 step over

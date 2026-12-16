@@ -56,7 +56,7 @@
       "name": "dense",
       "trainable": true,
       "dtype": "float32",
-      "units": 10,
+      "units": 5,
       "activation": "linear",
       "use_bias": true
      }
@@ -99,14 +99,14 @@
      "name": "dense/kernel",
      "shape": [
       32,
-      10
+      5
      ],
      "dtype": "float32"
     },
     {
      "name": "dense/bias",
      "shape": [
-      10
+      5
      ],
      "dtype": "float32"
     }
