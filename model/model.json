@@ -21,52 +21,17 @@
      }
     },
     {
-     "class_name": "Conv1D",
-     "config": {
-      "name": "conv1d",
-      "trainable": true,
-      "dtype": "float32",
-      "filters": 48,
-      "kernel_size": [
-       5
-      ],
-      "strides": [
-       2
-      ],
-      "padding": "same",
-      "data_format": "channels_last",
-      "dilation_rate": [
-       1
-      ],
-      "activation": "relu",
-      "use_bias": true
-     }
-    },
-    {
-     "class_name": "BatchNormalization",
-     "config": {
-      "name": "batch_normalization",
-      "trainable": true,
-      "dtype": "float32",
-      "axis": -1,
-      "momentum": 0.99,
-      "epsilon": 0.001,
-      "center": true,
-      "scale": true
-     }
-    },
-    {
      "class_name": "LSTM",
      "config": {
       "name": "lstm",
       "trainable": true,
       "dtype": "float32",
-      "units": 64,
+      "units": 32,
       "activation": "tanh",
       "recurrent_activation": "sigmoid",
       "use_bias": true,
       "unit_forget_bias": true,
-      "return_sequences": true,
+      "return_sequences": false,
       "return_state": false,
       "go_backwards": false,
       "stateful": false,
@@ -86,50 +51,9 @@
      }
     },
     {
-     "class_name": "LSTM",
-     "config": {
-      "name": "lstm_1",
-      "trainable": true,
-      "dtype": "float32",
-      "units": 48,
-      "activation": "tanh",
-      "recurrent_activation": "sigmoid",
-      "use_bias": true,
-      "unit_forget_bias": true,
-      "return_sequences": false,
-      "return_state": false,
-      "go_backwards": false,
-      "stateful": false,
-      "unroll": false,
-      "dropout": 0.0,
-      "recurrent_dropout": 0.0,
-      "implementation": 2
-     }
-    },
-    {
-     "class_name": "Dropout",
-     "config": {
-      "name": "dropout_1",
-      "trainable": true,
-      "dtype": "float32",
-      "rate": 0.25
-     }
-    },
-    {
      "class_name": "Dense",
      "config": {
       "name": "dense",
-      "trainable": true,
-      "dtype": "float32",
-      "units": 64,
-      "activation": "relu",
-      "use_bias": true
-     }
-    },
-    {
-     "class_name": "Dense",
-     "config": {
-      "name": "dense_1",
       "trainable": true,
       "dtype": "float32",
       "units": 10,
@@ -149,120 +73,38 @@
    ],
    "weights": [
     {
-     "name": "conv1d/kernel",
-     "shape": [
-      5,
-      17,
-      48
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "conv1d/bias",
-     "shape": [
-      48
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "batch_normalization/gamma",
-     "shape": [
-      48
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "batch_normalization/beta",
-     "shape": [
-      48
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "batch_normalization/moving_mean",
-     "shape": [
-      48
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "batch_normalization/moving_variance",
-     "shape": [
-      48
-     ],
-     "dtype": "float32"
-    },
-    {
      "name": "lstm/kernel",
      "shape": [
-      48,
-      256
+      17,
+      128
      ],
      "dtype": "float32"
     },
     {
      "name": "lstm/recurrent_kernel",
      "shape": [
-      64,
-      256
+      32,
+      128
      ],
      "dtype": "float32"
     },
     {
      "name": "lstm/bias",
      "shape": [
-      256
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "lstm_1/kernel",
-     "shape": [
-      64,
-      192
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "lstm_1/recurrent_kernel",
-     "shape": [
-      48,
-      192
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "lstm_1/bias",
-     "shape": [
-      192
+      128
      ],
      "dtype": "float32"
     },
     {
      "name": "dense/kernel",
      "shape": [
-      48,
-      64
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "dense/bias",
-     "shape": [
-      64
-     ],
-     "dtype": "float32"
-    },
-    {
-     "name": "dense_1/kernel",
-     "shape": [
-      64,
+      32,
       10
      ],
      "dtype": "float32"
     },
     {
-     "name": "dense_1/bias",
+     "name": "dense/bias",
      "shape": [
       10
      ],
