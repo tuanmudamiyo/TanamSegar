@@ -5,7 +5,7 @@
  "modelTopology": {
   "class_name": "Sequential",
   "config": {
-   "name": "soil_lstm",
+   "name": "sequential",
    "layers": [
     {
      "class_name": "InputLayer",
@@ -15,8 +15,8 @@
       "sparse": false,
       "batch_input_shape": [
        null,
-       72,
-       17
+       24,
+       9
       ]
      }
     },
@@ -24,6 +24,36 @@
      "class_name": "LSTM",
      "config": {
       "name": "lstm",
+      "trainable": true,
+      "dtype": "float32",
+      "units": 64,
+      "activation": "tanh",
+      "recurrent_activation": "sigmoid",
+      "use_bias": true,
+      "unit_forget_bias": true,
+      "return_sequences": true,
+      "return_state": false,
+      "go_backwards": false,
+      "stateful": false,
+      "unroll": false,
+      "dropout": 0.0,
+      "recurrent_dropout": 0.0,
+      "implementation": 2
+     }
+    },
+    {
+     "class_name": "Dropout",
+     "config": {
+      "name": "dropout",
+      "trainable": true,
+      "dtype": "float32",
+      "rate": 0.2
+     }
+    },
+    {
+     "class_name": "LSTM",
+     "config": {
+      "name": "lstm_1",
       "trainable": true,
       "dtype": "float32",
       "units": 32,
@@ -44,10 +74,10 @@
     {
      "class_name": "Dropout",
      "config": {
-      "name": "dropout",
+      "name": "dropout_1",
       "trainable": true,
       "dtype": "float32",
-      "rate": 0.25
+      "rate": 0.2
      }
     },
     {
@@ -56,7 +86,18 @@
       "name": "dense",
       "trainable": true,
       "dtype": "float32",
-      "units": 5,
+      "units": 32,
+      "activation": "relu",
+      "use_bias": true
+     }
+    },
+    {
+     "class_name": "Dense",
+     "config": {
+      "name": "dense_1",
+      "trainable": true,
+      "dtype": "float32",
+      "units": 12,
       "activation": "linear",
       "use_bias": true
      }
@@ -75,13 +116,36 @@
     {
      "name": "lstm/kernel",
      "shape": [
-      17,
-      128
+      9,
+      256
      ],
      "dtype": "float32"
     },
     {
      "name": "lstm/recurrent_kernel",
+     "shape": [
+      64,
+      256
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "lstm/bias",
+     "shape": [
+      256
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "lstm_1/kernel",
+     "shape": [
+      64,
+      128
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "lstm_1/recurrent_kernel",
      "shape": [
       32,
       128
@@ -89,7 +153,7 @@
      "dtype": "float32"
     },
     {
-     "name": "lstm/bias",
+     "name": "lstm_1/bias",
      "shape": [
       128
      ],
@@ -99,14 +163,29 @@
      "name": "dense/kernel",
      "shape": [
       32,
-      5
+      32
      ],
      "dtype": "float32"
     },
     {
      "name": "dense/bias",
      "shape": [
-      5
+      32
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "dense_1/kernel",
+     "shape": [
+      32,
+      12
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "dense_1/bias",
+     "shape": [
+      12
      ],
      "dtype": "float32"
     }

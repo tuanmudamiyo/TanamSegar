@@ -296,6 +296,9 @@ nav button svg{width:18px;height:18px}
 .evt-btn{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 8px;font-family:inherit;font-size:12px;font-weight:600;color:var(--text);cursor:pointer}
 .evt-btn:active{transform:scale(.98)}
 .evt-btn.busy{opacity:.55;pointer-events:none}
+.fc-refresh-row{display:flex;justify-content:center;margin:4px 0 10px}
+.fc-refresh{flex:none;border-color:color-mix(in srgb,var(--text) 40%,transparent);padding:13px 44px;font-size:13px;box-shadow:0 4px 10px rgba(0,0,0,.18);transition:background .15s,box-shadow .15s}
+.fc-refresh:hover{border-color:color-mix(in srgb,var(--text) 60%,transparent);background:color-mix(in srgb,var(--panel) 88%,#000);box-shadow:0 6px 16px rgba(0,0,0,.28)}
 .evt-list{list-style:none;font-size:11px;color:var(--muted)}
 .evt-list li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 .evt-list li:last-child{border-bottom:0}

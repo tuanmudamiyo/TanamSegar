@@ -29,13 +29,14 @@
   </header>
 
   <section id="view-analyze">
-    <p class="section-label">Forecast &amp; advice</p>
+    <p class="section-label">Recommendations</p>
     <div class="fc-card">
       <div class="fc-head">
         <span class="fc-issued" id="fcIssued">&nbsp;</span>
       </div>
       <div class="trend-empty" id="fcEmpty">Loading the forecast model…</div>
       <ul class="fc-advice" id="fcAdvice"></ul>
+      <div class="fc-refresh-row"><button type="button" class="evt-btn fc-refresh" id="fcRefresh">Get the recommendation</button></div>
       <table class="diag fc-table" id="fcTable" hidden>
         <thead><tr id="fcHeadRow"></tr></thead>
         <tbody id="fcBody"></tbody>
@@ -109,8 +110,9 @@
   $('navProfile').addEventListener('click', () => { window.location.href = 'profile.html'; });
 
   /* ---- Latest readings ----
-     One /Logs read (~25 h) feeds the forecast below. */
-  const WINDOW_ROWS = 1500;
+     One /Logs read (~5 h at one reading a minute) feeds the forecast below;
+     the model needs the last 2 h. */
+  const WINDOW_ROWS = 300;
 
   /* Same shape handling as trends.html: current firmware nests readings under
      sensors/, older records used DHT/Sensors/Soil7in1. */
@@ -129,24 +131,20 @@
   }
 
   /* ---- Event log: watering and fertiliser timestamps ----
-     Shows the last 8 events and returns the most recent fertiliser time, which
-     the advice uses to say "give it time" instead of recommending a second
-     dose on top of the first. The times also go into the Trends download
-     (Events sheet), so the readings can be labelled for training. */
+     Shows the last 8 events. The times also go into the Trends download
+     (Events sheet), so the readings can be labelled. */
   async function loadEvents(){
     const list = $('evtList');
-    let lastFert = null;
     try {
       const snap = await get(query(ref(db, 'events'), orderByKey(), limitToLast(8)));
       list.innerHTML = '';
       if (!snap.exists()){
         list.innerHTML = '<li><span>Nothing recorded yet</span></li>';
-        return null;
+        return;
       }
       const v = snap.val();
       Object.keys(v).sort().reverse().forEach(k => {
         const e = v[k] || {};
-        if (e.type === 'fertiliser' && e.at && (!lastFert || e.at > lastFert)) lastFert = e.at;
         const when = e.at
           ? new Date(e.at * 1000).toLocaleString('en-GB',
               { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })
@@ -165,7 +163,6 @@
       $('evtStatus').classList.add('error');
       $('evtStatus').textContent = 'Event log needs the /events rule published in Firebase.';
     }
-    return lastFert;
   }
 
   document.querySelectorAll('.evt-btn').forEach(btn => {
@@ -177,9 +174,7 @@
       try {
         await push(ref(db, 'events'), { type: type, at: Math.floor(Date.now() / 1000) });
         $('evtStatus').textContent = type === 'water' ? 'Watering recorded.' : 'Fertiliser recorded.';
-        const lastFert = await loadEvents();
-        liveFert = lastFert;
-        if (lastSnap) runForecast(lastSnap, lastFert);   // advice reflects the new dose at once
+        await loadEvents();
       } catch (err) {
         console.error(err);
         $('evtStatus').classList.add('error');
@@ -190,16 +185,12 @@
   });
 
   /* ---- Forecast & advice ----
-     The LSTM runs here in the browser with TensorFlow.js - there is no backend.
-     GitHub Pages serves model/ as ordinary static files. TF.js is fetched only
-     on this page and only after the monitor has drawn, so a slow CDN never
-     holds the rest of the page up.
-
-     It runs the model on this pot's latest readings and shows the +6 h forecast. */
+     The two LSTMs (moisture and EC) run here in the browser with TensorFlow.js -
+     there is no backend. GitHub Pages serves model/ as ordinary static files.
+     They forecast the next hour from the last 2 h of readings, and the advice
+     follows the baby eggplant rule in Back end/LSTM.py section 15. */
   const TFJS_URL = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
   let forecaster = null;
-  let lastSnap = null;
-  let liveFert = null;
 
   function loadTf(){
     if (window.tf) return Promise.resolve(window.tf);
@@ -218,13 +209,15 @@
     return forecaster;
   }
 
+  const STEPS = [3, 6, 12];   // +15, +30, +60 min (forecast index + 1)
   const FC_ROWS = [
-    { key:'moisture',   label:'Moisture',   unit:'%',     dp:1 },
-    { key:'ec',         label:'EC',         unit:'dS/m',  dp:2 },
-    { key:'nitrogen',   label:'Nitrogen',   unit:'mg/kg', dp:0 },
-    { key:'phosphorus', label:'Phosphorus', unit:'mg/kg', dp:0 },
-    { key:'potassium',  label:'Potassium',  unit:'mg/kg', dp:0 },
-    { key:'ph',         label:'pH',         unit:'',      dp:1, nowOnly:true }
+    { key:'moisture', label:'Moisture', unit:'%',    dp:1 },
+    { key:'ec',       label:'EC',       unit:'dS/m', dp:2 },
+    { key:'ph',       label:'pH',       unit:'',     dp:1, nowOnly:true }
+  ];
+  const NPK_ROWS = [
+    { key:'nitrogen', label:'Nitrogen' }, { key:'phosphorus', label:'Phosphorus' },
+    { key:'potassium', label:'Potassium' }
   ];
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
 
@@ -235,34 +228,50 @@
     $('fcTable').hidden = true;
   }
 
-  /* Advice list and the Now / +6 h table. */
-  function renderForecast(p, c, lastFert){
-    const advice = recommend(p, c, { lastFertiliseTs: lastFert });
+  /* Advice list (water, fertiliser, pH) and the Now / +15 / +30 / +60 min table. */
+  function renderForecast(p, c, npk){
+    const r = recommend(p, c), L = c.limits;
+    const item = (level, area, title, detail) =>
+      '<li class="fc-item ' + level + '"><span class="fc-area">' + esc(area) + '</span>' +
+      '<b>' + esc(title) + '</b><span class="fc-detail">' + esc(detail) + '</span></li>';
     $('fcEmpty').hidden = true;
-    $('fcAdvice').innerHTML = advice.map(a =>
-      '<li class="fc-item ' + a.level + '"><span class="fc-area">' + esc(a.area) + '</span>' +
-      '<b>' + esc(a.title) + '</b><span class="fc-detail">' + esc(a.detail) + '</span></li>').join('');
+    $('fcAdvice').innerHTML = [
+      item(r.water ? 'act' : 'ok', 'Water', r.water ? 'APPLY' : "DON'T APPLY",
+        'Lowest moisture in the next hour ' + r.moistMin.toFixed(1) + '% - ' + r.moistStatus +
+        ' (suitable ' + L.moisture[0] + '-' + L.moisture[1] + '%).'),
+      item(r.fert ? 'act' : 'ok', 'Fertiliser', r.fert ? 'APPLY' : "DON'T APPLY",
+        'Next-hour average EC ' + r.ecAvg.toFixed(3) + ' dS/m - ' + r.ecStatus +
+        ' (suitable ' + L.ec[0] + '-' + L.ec[1] + '). ' + r.why.charAt(0).toUpperCase() + r.why.slice(1) + '.'),
+      item(r.phStatus === 'SUITABLE' ? 'ok' : 'watch', 'pH', r.phStatus,
+        'pH now ' + p.current.ph.toFixed(1) + ' (suitable ' + L.ph[0] + '-' + L.ph[1] + ').')
+    ].join('');
 
-    const hs = c.horizons_h;
-    $('fcHeadRow').innerHTML = '<th>Reading</th><th>Now</th>' + hs.map(h => '<th>+' + h + ' h</th>').join('');
-    $('fcBody').innerHTML = FC_ROWS.map(r => {
-      const now = r.nowOnly ? p.current[r.key] : p.anchor[r.key];
-      const cells = hs.map(h => {
-        if (r.nowOnly) return '<td class="fc-flat" title="Not forecast - it moves less than the probe can measure">–</td>';
-        const v = p.forecast[r.key][h].value;
-        const d = v - now;
-        const arrow = Math.abs(d) < Math.pow(10, -r.dp) ? '' :
+    $('fcHeadRow').innerHTML = '<th>Reading</th><th>Now</th>' +
+      STEPS.map(s => '<th>+' + s * c.step_min + ' min</th>').join('');
+    const rows = FC_ROWS.map(row => {
+      const now = p.current[row.key];
+      const cells = STEPS.map(s => {
+        if (row.nowOnly) return '<td class="fc-flat" title="Not forecast">–</td>';
+        const v = p.forecast[row.key][s - 1], d = v - now;
+        const arrow = Math.abs(d) < Math.pow(10, -row.dp) ? '' :
           (d > 0 ? ' <i class="fc-up">▲</i>' : ' <i class="fc-dn">▼</i>');
-        return '<td>' + v.toFixed(r.dp) + arrow + '</td>';
+        return '<td>' + v.toFixed(row.dp) + arrow + '</td>';
       }).join('');
-      return '<tr><td>' + r.label + (r.unit ? ' <small>' + r.unit + '</small>' : '') + '</td>' +
-             '<td>' + now.toFixed(r.dp) + '</td>' + cells + '</tr>';
-    }).join('');
+      return '<tr><td>' + row.label + (row.unit ? ' <small>' + row.unit + '</small>' : '') + '</td>' +
+             '<td>' + now.toFixed(row.dp) + '</td>' + cells + '</tr>';
+    });
+    // NPK: latest reading only, indicative (the probe infers it from EC)
+    NPK_ROWS.forEach(row => {
+      const v = npk[row.key];
+      if (typeof v !== 'number') return;
+      rows.push('<tr><td>' + row.label + ' <small>mg/kg</small></td><td>' + v.toFixed(0) + '</td>' +
+        STEPS.map(() => '<td class="fc-flat" title="Indicative only - follows EC">–</td>').join('') + '</tr>');
+    });
+    $('fcBody').innerHTML = rows.join('');
     $('fcTable').hidden = false;
   }
 
-  async function runForecast(snap, lastFert){
-    liveFert = lastFert;
+  async function runForecast(snap){
     try { await ensureModel(); }
     catch (err) {
       console.error(err);
@@ -283,8 +292,13 @@
     const p = predict(forecaster, records, Date.now() / 1000);
     if (!p.ok){ fcMessage(p.reason); return; }
 
-    renderForecast(p, c, lastFert);
-    $('fcIssued').textContent = 'From readings to ' +
+    const npk = {};
+    for (let i = records.length - 1; i >= 0 && !('nitrogen' in npk); i--){
+      const m = records[i].m;
+      if (typeof m.nitrogen === 'number') Object.assign(npk, { nitrogen: m.nitrogen, phosphorus: m.phosphorus, potassium: m.potassium });
+    }
+    renderForecast(p, c, npk);
+    $('fcIssued').textContent = 'Next hour, from readings to ' +
       new Date(p.issuedAt * 1000).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
   }
 
@@ -292,12 +306,20 @@
     let snap = null;
     try { snap = await get(query(ref(db, 'Logs'), orderByKey(), limitToLast(WINDOW_ROWS))); }
     catch (err) { console.error(err); }
-    lastSnap = snap;
-    const lastFert = await loadEvents();
+    await loadEvents();
     $('cStamp').textContent = 'Checked ' +
       new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
-    runForecast(snap, lastFert);
+    await runForecast(snap);
   }
+
+  /* Refresh: read the latest readings again and redo the forecast and advice. */
+  $('fcRefresh').addEventListener('click', async () => {
+    const btn = $('fcRefresh');
+    btn.classList.add('busy');
+    btn.textContent = 'Getting the recommendation…';
+    try { await startMonitor(); }
+    finally { btn.classList.remove('busy'); btn.textContent = 'Get the recommendation'; }
+  });
 
   /* ---- Idle auto sign-out: glass countdown warning, then back to the login page ---- */
   const IDLE_LIMIT_MS = 30 * 60 * 1000;
