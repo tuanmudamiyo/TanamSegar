@@ -323,20 +323,31 @@
 
       const secs = keys.map(k => Number((logs[k] || {}).timestamp || k));
 
-      /* 'Event' column: each event is written on the reading closest in time
-         (within 30 min), so it can be seen next to the values. It is for
-         reading by eye only - import_download.py reads columns by name and
-         ignores this one, and uses the Events sheet instead. */
-      const evAt = new Map();
+      /* Each logged event is marked on the reading closest in time (within 30 min).
+         The exact event times are kept in the separate Events sheet. */
+      const wateredAt = new Set(), fertilisedAt = new Set();
       ev.forEach(e => {
         let lo = 0, hi = secs.length - 1;
         while (lo < hi) { const mid = (lo + hi) >> 1; if (secs[mid] < e.at) lo = mid + 1; else hi = mid; }
         const i = (lo > 0 && Math.abs(secs[lo - 1] - e.at) <= Math.abs(secs[lo] - e.at)) ? lo - 1 : lo;
-        if (secs.length && Math.abs(secs[i] - e.at) <= 1800)
-          evAt.set(i, evAt.has(i) ? evAt.get(i) + ' + ' + evLabel(e) : evLabel(e));
+        if (secs.length && Math.abs(secs[i] - e.at) <= 1800) {
+          if (e.type === 'water') wateredAt.add(i);
+          if (e.type === 'fertiliser') fertilisedAt.add(i);
+        }
       });
 
-      const rows = [['Time', 'Unix Time (s)', 'Temperature', 'Humidity', 'Light', 'Nitrogen', 'Phosphorus', 'Potassium', 'Moisture', 'Soil Temperature', 'EC', 'pH', 'Event']];
+      /* Extra columns for training (Back end/LSTM.py):
+           Watered, Fertilised : 1 on the reading closest to a logged event, else 0
+           Rain                : rain sensor, raw 0-4095 (empty until the sensor is installed)
+           Quality             : 1 = OK, 0 = fault (moisture 0 or 100 %, EC 0, or soil values missing) */
+      const num = v => (v === undefined || v === null || v === '') ? NaN : Number(v);
+      const quality = m => {
+        const moist = num(m.moisture), ec = num(m.ec);
+        return (moist > 1 && moist < 99 && ec > 0.01) ? 1 : 0;
+      };
+
+      const rows = [['Time', 'Unix Time (s)', 'Temperature', 'Humidity', 'Light', 'Nitrogen', 'Phosphorus', 'Potassium', 'Moisture', 'Soil Temperature', 'EC', 'pH',
+                     'Watered', 'Fertilised', 'Rain', 'Quality']];
       keys.forEach((k, i) => {
         const rec = logs[k] || {};
         const m = logMetrics(rec);
@@ -346,11 +357,11 @@
           m.temperature ?? '', m.humidity ?? '', m.ldr ?? '',
           m.nitrogen ?? '', m.phosphorus ?? '', m.potassium ?? '',
           m.moisture ?? '', m.soilTemp ?? '', m.ec ?? '', m.ph ?? '',
-          evAt.get(i) ?? ''
+          wateredAt.has(i) ? 1 : 0, fertilisedAt.has(i) ? 1 : 0, m.rain ?? '', quality(m)
         ]);
       });
       const ws = XLSX.utils.aoa_to_sheet(rows, { cellDates: true });
-      ws['!cols'] = [{ wch: 20 }, { wch: 13 }, ...Array(11).fill({ wch: 12 })];
+      ws['!cols'] = [{ wch: 20 }, { wch: 13 }, ...Array(14).fill({ wch: 12 })];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Dataset');
 
