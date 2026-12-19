@@ -46,8 +46,9 @@
     <p class="section-label">Event log</p>
     <div class="evt-card">
       <div class="evt-actions">
-        <button type="button" class="evt-btn" data-evt="water">Watered</button>
-        <button type="button" class="evt-btn" data-evt="fertiliser">Fertilised</button>
+        <button type="button" class="evt-btn" data-evt="watered">Watered</button>
+        <button type="button" class="evt-btn" data-evt="fertilised">Fertilised</button>
+        <button type="button" class="evt-btn" data-evt="rain">Rain</button>
       </div>
       <p class="import-status" id="evtStatus"></p>
       <ul class="evt-list" id="evtList"></ul>
@@ -66,7 +67,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import { getDatabase, ref, get, query, orderByKey, limitToLast, push } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, get, set, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
   import { loadForecaster, predict, recommend } from "./forecast.js";
 
   /* Same project as home.html — keep these files in sync. */
@@ -130,55 +131,69 @@
     return m;
   }
 
-  /* ---- Event log: watering and fertiliser timestamps ----
-     Shows the last 8 events. The times also go into the Trends download
-     (Events sheet), so the readings can be labelled. */
+  /* ---- Event buttons: Watered / Fertilised / Rain ----
+     A press writes 1 into the newest reading in /Logs, under its own name
+     (sensors/watered, sensors/fertilised or sensors/rain). Readings without it
+     count as 0 in the Trends download. */
+  const EVENT_NAMES = { watered: 'Watered', fertilised: 'Fertilised', rain: 'Rain' };
+  const MAX_AGE_SEC = 10 * 60;   // only mark a reading from the last 10 minutes
+  const LIST_ROWS = 1440;        // the list below covers about the last 24 hours
+  const timeText = sec => new Date(sec * 1000).toLocaleString('en-GB',
+    { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+
   async function loadEvents(){
     const list = $('evtList');
     try {
-      const snap = await get(query(ref(db, 'events'), orderByKey(), limitToLast(8)));
+      const snap = await get(query(ref(db, 'Logs'), orderByKey(), limitToLast(LIST_ROWS)));
+      const found = [];
+      Object.entries(snap.val() || {}).forEach(([key, rec]) => {
+        const m = logMetrics(rec || {});
+        for (const name in EVENT_NAMES)
+          if (m[name] === 1) found.push({ name, at: Number((rec || {}).timestamp || key) });
+      });
       list.innerHTML = '';
-      if (!snap.exists()){
-        list.innerHTML = '<li><span>Nothing recorded yet</span></li>';
+      if (!found.length){
+        list.innerHTML = '<li><span>Nothing recorded in the last 24 hours</span></li>';
         return;
       }
-      const v = snap.val();
-      Object.keys(v).sort().reverse().forEach(k => {
-        const e = v[k] || {};
-        const when = e.at
-          ? new Date(e.at * 1000).toLocaleString('en-GB',
-              { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })
-          : '';
+      found.sort((a, b) => b.at - a.at).slice(0, 8).forEach(e => {
         const li = document.createElement('li');
         const b = document.createElement('b');
-        b.textContent = e.type === 'fertiliser' ? 'Fertilised' : 'Watered';
+        b.textContent = EVENT_NAMES[e.name];
         const s = document.createElement('span');
-        s.textContent = when;
+        s.textContent = timeText(e.at);
         li.append(b, s);
         list.appendChild(li);
       });
     } catch (err) {
       console.error(err);
       list.innerHTML = '';
-      $('evtStatus').classList.add('error');
-      $('evtStatus').textContent = 'Event log needs the /events rule published in Firebase.';
     }
   }
 
-  document.querySelectorAll('.evt-btn').forEach(btn => {
+  document.querySelectorAll('.evt-btn[data-evt]').forEach(btn => {
     btn.addEventListener('click', async () => {
-      const type = btn.dataset.evt;
+      const name = btn.dataset.evt;
+      const status = $('evtStatus');
       btn.classList.add('busy');
-      $('evtStatus').classList.remove('error');
-      $('evtStatus').textContent = 'Saving…';
+      status.classList.remove('error');
+      status.textContent = 'Saving…';
       try {
-        await push(ref(db, 'events'), { type: type, at: Math.floor(Date.now() / 1000) });
-        $('evtStatus').textContent = type === 'water' ? 'Watering recorded.' : 'Fertiliser recorded.';
-        await loadEvents();
+        const snap = await get(query(ref(db, 'Logs'), orderByKey(), limitToLast(1)));
+        const [key, rec] = Object.entries(snap.val() || {})[0] || [];
+        const at = Number((rec || {}).timestamp || key);
+        if (!key || Date.now() / 1000 - at > MAX_AGE_SEC){
+          status.classList.add('error');
+          status.textContent = 'Not saved - no reading in the last 10 minutes. Is the device on?';
+        } else {
+          await set(ref(db, `Logs/${key}/sensors/${name}`), 1);
+          status.textContent = `${EVENT_NAMES[name]} recorded on the ${timeText(at)} reading.`;
+          await loadEvents();
+        }
       } catch (err) {
         console.error(err);
-        $('evtStatus').classList.add('error');
-        $('evtStatus').textContent = 'Could not save - publish the /events rule in Firebase first.';
+        status.classList.add('error');
+        status.textContent = 'Could not save - add the watered/fertilised/rain rule in Firebase first.';
       }
       btn.classList.remove('busy');
     });
